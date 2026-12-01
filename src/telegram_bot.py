@@ -9,6 +9,15 @@ import re
 
 logger = logging.getLogger(__name__)
 
+# Candidate sentence end: . ! or ? followed by whitespace and a capital letter
+SENTENCE_END = re.compile(r'[.!?](?=\s+["„»(]?[A-ZÄÖÜ])')
+# Words that end in a period without ending the sentence ("Dr. Müller")
+ABBREVIATIONS = {
+    'abs', 'art', 'bzw', 'ca', 'dr', 'evtl', 'ggf', 'inkl', 'jh', 'max', 'min',
+    'mio', 'mrd', 'nr', 'prof', 'st', 'str', 'usw', 'vgl', 'zb',
+    'jan', 'feb', 'apr', 'jun', 'jul', 'aug', 'sep', 'sept', 'okt', 'nov', 'dez',
+}
+
 
 class TelegramPublisher:
     """Publishes news digests to Telegram channel"""
@@ -59,9 +68,9 @@ class TelegramPublisher:
             summary = re.sub(r'\s+', ' ', summary).strip()
             
             # Make first sentence bold
-            sentences = summary.split('. ', 1)
-            if len(sentences) > 1:
-                formatted_summary = f"*{sentences[0]}.* {sentences[1]}"
+            first, rest = self._split_first_sentence(summary)
+            if rest:
+                formatted_summary = f"*{first}* {rest}"
             else:
                 formatted_summary = f"*{summary}*"
             
@@ -74,7 +83,32 @@ class TelegramPublisher:
                 message += "\n"
         
         return message
-    
+
+    @staticmethod
+    def _split_first_sentence(text):
+        """
+        Split text into (first sentence, rest); rest is '' if there is one sentence
+
+        A plain split on '. ' breaks on German ordinals and abbreviations
+        ("am 8. Dezember", "z. B. Berlin", "Dr. Müller"), so a period only
+        counts as a sentence end when the word before it is none of those.
+        """
+        for match in SENTENCE_END.finditer(text):
+            if text[match.start()] == '.':
+                word = re.search(r'(\S+)$', text[:match.start()])
+                word = word.group(1) if word else ''
+                # Ordinals and dates: "8.", "1.12." - but a 4-digit year can end a sentence
+                if re.fullmatch(r'(\d{1,2}\.)*\d{1,2}', word):
+                    continue
+                # Single letters and dotted abbreviations: "z.", "B.", "u.a.", "z.B."
+                if len(word.replace('.', '')) <= 1 or '.' in word:
+                    continue
+                if word.lower() in ABBREVIATIONS:
+                    continue
+            end = match.end()
+            return text[:end], text[end:].strip()
+        return text, ''
+
     async def send_digest_async(self, articles, summaries, timestamp):
         """
         Send digest to Telegram channel (async)
@@ -118,7 +152,7 @@ class TelegramPublisher:
         return False
     
     async def send_admin_overview_async(self, all_articles, top_articles, timestamp,
-                                        topic_map=None):
+                                        topic_map=None, run_cost=None):
         """
         Send article overview to admin user
         
@@ -128,6 +162,7 @@ class TelegramPublisher:
             timestamp: datetime of digest creation
             topic_map: Optional {sophoraId: {'topic': slug, 'status': ...}} from
                        the ranker, used to show topics and duplicates
+            run_cost: Optional estimated LLM cost of this run in USD
             
         Returns:
             bool: True if successful, False otherwise
@@ -160,6 +195,7 @@ class TelegramPublisher:
         message += f"⏰ Zeitfilter: {time_filter_start} - {formatted_time}\n"
         message += f"📰 Insgesamt {len(all_articles)} Artikel gefunden\n"
         message += f"✅ Top {len(top_articles)} ausgewählt für den Digest\n"
+        message += self.format_budget_line(run_cost)
         if topic_map:
             message += "🔁 = gleiches Thema wie ein bereits gewählter Artikel\n"
         if any(a.get('carried_over') for a in all_articles):
@@ -221,8 +257,23 @@ class TelegramPublisher:
             logger.error(f"Unexpected error sending admin overview: {e}")
             return False
     
+    @staticmethod
+    def format_budget_line(run_cost=None):
+        """One line with the estimated Claude spend and remaining budget"""
+        from src.llm import UsageTracker
+        total = UsageTracker.total()
+        parts = []
+        if run_cost is not None:
+            parts.append(f"Lauf ${run_cost:.4f}")
+        parts.append(f"gesamt ${total:.2f}")
+        remaining = UsageTracker.remaining(total)
+        if remaining is not None:
+            parts.append(f"übrig ${remaining:.2f} von ${Config.LLM_BUDGET_USD:.2f}")
+        warning = " ⚠️" if remaining is not None and remaining < 1 else ""
+        return f"💰 Claude-Kosten (geschätzt): {', '.join(parts)}{warning}\n"
+    
     def send_admin_overview(self, all_articles, top_articles, timestamp=None,
-                            topic_map=None):
+                            topic_map=None, run_cost=None):
         """
         Send article overview to admin (sync wrapper)
         
@@ -231,6 +282,7 @@ class TelegramPublisher:
             top_articles: List of top ranked article dictionaries
             timestamp: datetime of digest creation
             topic_map: Optional topic/status map from the ranker
+            run_cost: Optional estimated LLM cost of this run in USD
             
         Returns:
             bool: True if successful, False otherwise
@@ -239,7 +291,7 @@ class TelegramPublisher:
             timestamp = datetime.now()
         
         return asyncio.run(self.send_admin_overview_async(
-            all_articles, top_articles, timestamp, topic_map
+            all_articles, top_articles, timestamp, topic_map, run_cost
         ))
     
     def send_digest(self, articles, summaries, timestamp=None):

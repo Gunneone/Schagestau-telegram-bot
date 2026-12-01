@@ -1,6 +1,6 @@
 # Schagestau Telegram Bot
 
-An automated news digest bot that fetches news from the Tagesschau API, ranks them by importance using OpenAI, and sends curated summaries to a Telegram channel.
+An automated news digest bot that fetches news from the Tagesschau API, ranks them by importance using Claude, and sends curated summaries to a Telegram channel.
 
 ## 🚀 Quick Start (5 Minutes)
 
@@ -43,14 +43,14 @@ python main.py
 
 ## Overview
 
-This bot runs on a configurable schedule (default: 8 AM and 9 PM daily), fetches all news articles since the last run, uses an OpenAI LLM to rank them by importance, selects the top 3 most important pieces, generates concise summaries, and sends a formatted digest to a Telegram channel.
+This bot runs on a configurable schedule (default: 8 AM and 9 PM daily), fetches all news articles since the last run, uses Claude to rank them by importance, selects the top 3 most important pieces, generates concise summaries, and sends a formatted digest to a Telegram channel.
 
 ## Features
 
 - **Automated Scheduling**: Configurable fetch times (default: 8 AM and 9 PM)
 - **Manual Trigger**: Send `/fire` to bot for instant digest of last 12 hours
 - **Incremental Fetching**: Only fetches news since the last successful run
-- **AI-Powered Ranking**: Uses OpenAI LLM to evaluate and rank news by importance
+- **AI-Powered Ranking**: Uses Claude to evaluate and rank news by importance
 - **Concise Summaries**: Generates max 3-sentence summaries for each selected article
 - **Telegram Integration**: Automatically posts formatted digests to a Telegram channel
 - **German Language**: All output and LLM prompts are in German
@@ -64,11 +64,9 @@ This bot runs on a configurable schedule (default: 8 AM and 9 PM daily), fetches
 Create a `.env` file from `.env.example`:
 
 ```env
-# OpenAI Configuration
-OPENAI_API_KEY=sk-...                    # Get from https://platform.openai.com/
-OPENAI_MODEL=gpt-4o-mini                 # Recommended: gpt-4o-mini
-OPENAI_TEMPERATURE=0.3
-OPENAI_MAX_TOKENS=2000
+# Anthropic (Claude) Configuration
+ANTHROPIC_API_KEY=sk-ant-...             # Get from https://platform.claude.com/
+LLM_BUDGET_USD=10                        # Optional: loaded credit, shows remaining budget
 
 # Telegram Configuration
 TELEGRAM_BOT_TOKEN=123456:ABC-DEF...     # Get from @BotFather
@@ -96,13 +94,20 @@ MAX_SUMMARY_SENTENCES=3
    - Public: use `@channel_name`
    - Private: run `python scripts/get_channel_id.py`
 
-### Setup OpenAI
+### Setup Claude
 
-1. **Get API Key**: https://platform.openai.com/ → API Keys
-2. **Choose Model**:
-   - `gpt-4o-mini`: Best balance (recommended, ~$0.06/month)
-   - `gpt-4o`: Highest quality (more expensive)
-   - `gpt-3.5-turbo`: Cheapest, fastest
+1. **Get API Key**: https://platform.claude.com/ → API Keys (a dedicated key/workspace
+   for the bot keeps the cost tracking below accurate)
+2. **Models per task** (all optional, defaults shown):
+   - `RANKING_MODEL=claude-sonnet-5-5`, `RANKING_EFFORT=medium` - picks and groups the
+     articles; the step where quality matters most, one call per digest
+   - `SUMMARY_MODEL=claude-haiku-5-5`, `SUMMARY_EFFORT=low` - 2-3 sentence summaries
+   - `TITLE_MODEL=claude-haiku-5-5`, `TITLE_EFFORT=low` - headline check
+   - Set all three to `claude-haiku-5-5` for the cheapest setup
+3. **Budget**: the bot prices every response's token usage and keeps a running total in
+   `llm_usage.json`. Set `LLM_BUDGET_USD` to the credit you have loaded (raise it when
+   you top up) and the admin overview shows the remaining budget. This is an estimate
+   that only counts this bot's calls - the Console's billing page is authoritative.
 
 ## Usage
 
@@ -214,8 +219,8 @@ schagestau-telegram/
 │   ├── __init__.py
 │   ├── config.py           # Configuration loader
 │   ├── fetcher.py          # Tagesschau API integration
-│   ├── ranker.py           # OpenAI ranking logic
-│   ├── summarizer.py       # OpenAI summarization
+│   ├── ranker.py           # Claude ranking logic
+│   ├── summarizer.py       # Claude summarization
 │   ├── telegram_bot.py     # Telegram integration
 │   ├── storage.py          # State persistence
 │   ├── command_handler.py  # /fire command handler
@@ -305,12 +310,11 @@ docker-compose up -d
 - Try `--force` flag
 - Review network connectivity
 
-### OpenAI errors
+### Claude API errors
 
-- Verify `OPENAI_API_KEY` is valid
-- Check quota: https://platform.openai.com/usage
-- Reduce `OPENAI_MAX_TOKENS` if hitting limits
-- Try different model
+- Verify `ANTHROPIC_API_KEY` is valid
+- Check credit balance and usage in the Claude Console
+- Try a different model via `RANKING_MODEL` / `SUMMARY_MODEL` / `TITLE_MODEL`
 
 ### Container keeps restarting
 
@@ -339,7 +343,7 @@ Common issues:
 - **Rate Limit**: Reasonable use
 - **Response**: JSON with news array
 
-### OpenAI Integration
+### Claude Integration
 
 **Ranking Prompt (German)**:
 ```
@@ -368,7 +372,7 @@ The bot implements comprehensive error handling:
 2. **Network Issues**: Logs error and waits for next run
 3. **Invalid Responses**: Logs and skips malformed data
 4. **Telegram Errors**: Retries up to 3 times
-5. **OpenAI Rate Limits**: Waits and retries with delays
+5. **Claude Rate Limits**: The SDK retries with backoff
 
 All errors are logged to `bot.log` with timestamps and stack traces.
 
@@ -384,12 +388,11 @@ All errors are logged to `bot.log` with timestamps and stack traces.
 
 ## Cost Estimation
 
-### OpenAI API (with gpt-4o-mini, 2 runs/day)
+### Claude API (2 runs/day, rough estimate)
 
-- Input tokens: ~3,000 per run
-- Output tokens: ~500 per run
-- Cost per run: ~$0.001 USD
-- **Monthly cost: ~$0.06 USD**
+- Ranking (Sonnet 5.5): ~5-10k input + a few k output/thinking tokens → ~$0.02-0.05 per run
+- Summaries + titles (Haiku 5.5): ~6 calls → well under $0.01 per run
+- **Monthly cost: ~$1-3 USD** (all-Haiku: ~$0.10-0.30)
 
 ### Hosting
 
@@ -425,7 +428,7 @@ flake8 .
 ```
 requests==2.31.0           # HTTP client
 python-telegram-bot==20.7  # Telegram bot integration
-openai==1.6.1              # OpenAI API client
+anthropic>=2.16.0          # Claude API client
 python-dotenv==1.0.0       # Environment variables
 schedule==1.2.0            # Job scheduling
 pytz==2023.3               # Timezone support

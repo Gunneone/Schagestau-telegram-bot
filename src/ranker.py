@@ -1,8 +1,8 @@
 import json
 import re
-from openai import OpenAI
 from src.config import Config
 from src.prompt_loader import PromptLoader
+from src.llm import LLMClient
 import logging
 
 logger = logging.getLogger(__name__)
@@ -31,10 +31,7 @@ class NewsRanker:
     """Ranks news articles by importance and picks one article per topic"""
 
     def __init__(self):
-        self.client = OpenAI(api_key=Config.OPENAI_API_KEY)
-        self.model = Config.OPENAI_MODEL
-        self.temperature = Config.OPENAI_TEMPERATURE
-        self.max_tokens = Config.OPENAI_MAX_TOKENS
+        self.llm = LLMClient()
         # sophoraId -> {'topic': slug or None, 'status': 'selected'|'dropped'}
         self.last_topic_map = {}
 
@@ -75,22 +72,18 @@ class NewsRanker:
 
             prompt = self._build_ranking_prompt(articles_for_prompt)
 
-            logger.info(f"Sending {len(articles)} articles to OpenAI for ranking")
+            logger.info(f"Sending {len(articles)} articles to Claude for ranking")
 
             system_prompt, _, max_tokens = PromptLoader.get_ranking_prompts()
 
-            response = self.client.chat.completions.create(
-                model=self.model,
-                messages=[
-                    {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": prompt}
-                ],
-                temperature=self.temperature,
-                max_completion_tokens=max_tokens
+            result_text = self.llm.complete(
+                model=Config.RANKING_MODEL,
+                system=system_prompt,
+                prompt=prompt,
+                effort=Config.RANKING_EFFORT,
+                max_tokens=max_tokens
             )
-
-            result_text = response.choices[0].message.content.strip()
-            logger.debug(f"OpenAI ranking response: {result_text}")
+            logger.debug(f"Ranking response: {result_text}")
 
             # Parse JSON response into [{'id': int, 'topic': str|None}, ...]
             candidates = self._parse_ranking_response(result_text)
@@ -276,7 +269,7 @@ class NewsRanker:
 
     def _parse_ranking_response(self, response_text):
         """
-        Parse the ranking response from OpenAI
+        Parse the ranking response from the model
 
         Returns:
             list: [{'id': int, 'topic': str|None}, ...] in rank order

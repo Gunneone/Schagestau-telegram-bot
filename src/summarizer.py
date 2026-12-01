@@ -1,19 +1,16 @@
-from openai import OpenAI
 from src.config import Config
 from src.prompt_loader import PromptLoader
+from src.llm import LLMClient
 import logging
 
 logger = logging.getLogger(__name__)
 
 
 class NewsSummarizer:
-    """Generates summaries for news articles using OpenAI"""
+    """Generates summaries for news articles using Claude"""
     
     def __init__(self):
-        self.client = OpenAI(api_key=Config.OPENAI_API_KEY)
-        self.model = Config.OPENAI_MODEL
-        self.temperature = Config.OPENAI_TEMPERATURE
-        self.max_tokens = Config.OPENAI_MAX_TOKENS
+        self.llm = LLMClient()
     
     def _check_and_improve_title(self, article, content_text):
         """
@@ -37,17 +34,13 @@ class NewsSummarizer:
                 content=content_text
             )
             
-            response = self.client.chat.completions.create(
-                model=self.model,
-                messages=[
-                    {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": prompt}
-                ],
-                temperature=self.temperature,
-                max_completion_tokens=max_tokens
+            result_title = self.llm.complete(
+                model=Config.TITLE_MODEL,
+                system=system_prompt,
+                prompt=prompt,
+                effort=Config.TITLE_EFFORT,
+                max_tokens=max_tokens
             )
-            
-            result_title = response.choices[0].message.content.strip()
             # Remove quotes and ++ markers
             result_title = result_title.strip('"\'').strip('+').strip()
             
@@ -85,17 +78,13 @@ class NewsSummarizer:
             
             system_prompt, _, max_tokens = PromptLoader.get_summarization_prompts()
             
-            response = self.client.chat.completions.create(
-                model=self.model,
-                messages=[
-                    {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": prompt}
-                ],
-                temperature=self.temperature,
-                max_completion_tokens=max_tokens
+            summary = self.llm.complete(
+                model=Config.SUMMARY_MODEL,
+                system=system_prompt,
+                prompt=prompt,
+                effort=Config.SUMMARY_EFFORT,
+                max_tokens=max_tokens
             )
-            
-            summary = response.choices[0].message.content.strip()
             logger.debug(f"Generated summary: {summary[:100]}...")
             logger.info(f"✅ Successfully generated summary for: {article.get('title', 'Unknown')[:50]}")
             

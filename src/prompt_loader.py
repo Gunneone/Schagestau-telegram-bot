@@ -25,6 +25,12 @@ class PromptLoader:
                 raise
         return cls._prompts
     
+    @staticmethod
+    def _max_tokens(section):
+        # Thinking tokens count toward max_tokens, so leave generous headroom;
+        # the prompt itself is what keeps the visible answer short.
+        return section.get('max_tokens', 4000)
+
     @classmethod
     def get_ranking_prompts(cls):
         """Get ranking system and user prompts and max tokens"""
@@ -32,7 +38,7 @@ class PromptLoader:
         return (
             prompts['ranking']['system'],
             prompts['ranking']['user_template'],
-            prompts['ranking'].get('max_completion_tokens', 2000)
+            cls._max_tokens(prompts['ranking'])
         )
     
     @classmethod
@@ -42,7 +48,7 @@ class PromptLoader:
         return (
             prompts['summarization']['system'],
             prompts['summarization']['user_template'],
-            prompts['summarization'].get('max_completion_tokens', 500)
+            cls._max_tokens(prompts['summarization'])
         )
     
     @classmethod
@@ -52,7 +58,7 @@ class PromptLoader:
         return (
             prompts['title_improvement']['system'],
             prompts['title_improvement']['user_template'],
-            prompts['title_improvement'].get('max_completion_tokens', 50)
+            cls._max_tokens(prompts['title_improvement'])
         )
     
     @classmethod

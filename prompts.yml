@@ -1,5 +1,7 @@
 # LLM Prompts Configuration
-# This file contains all prompts sent to OpenAI models
+# This file contains all prompts sent to the Claude models
+# max_tokens includes the model's thinking, so it is set well above the
+# expected answer length - the prompt text is what keeps answers short.
 
 # News Ranking Prompt
 ranking:
@@ -42,7 +44,7 @@ ranking:
 
     Artikel:
     {articles_json}
-  max_completion_tokens: 2000
+  max_tokens: 16000
 
 # News Summarization Prompt
 summarization:
@@ -65,7 +67,7 @@ summarization:
     
     Artikel:
     {content}
-  max_completion_tokens: 200
+  max_tokens: 4000
 
 # Title Improvement Prompt
 title_improvement:
@@ -110,4 +112,4 @@ title_improvement:
     
     Artikel:
     {content}
-  max_completion_tokens: 35
+  max_tokens: 2000
