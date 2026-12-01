@@ -5,11 +5,20 @@ load_dotenv()
 
 
 class Config:
-    # OpenAI
-    OPENAI_API_KEY = os.getenv('OPENAI_API_KEY')
-    OPENAI_MODEL = os.getenv('OPENAI_MODEL', 'gpt-4o-mini')
-    OPENAI_TEMPERATURE = float(os.getenv('OPENAI_TEMPERATURE', '0.3'))
-    OPENAI_MAX_TOKENS = int(os.getenv('OPENAI_MAX_TOKENS', '2000'))
+    # Anthropic (Claude)
+    ANTHROPIC_API_KEY = os.getenv('ANTHROPIC_API_KEY')
+    # Ranking needs the most judgment (importance + grouping articles by event)
+    # and runs once per digest, so it gets the stronger model.
+    RANKING_MODEL = os.getenv('RANKING_MODEL', 'claude-sonnet-5-5')
+    SUMMARY_MODEL = os.getenv('SUMMARY_MODEL', 'claude-haiku-5-5')
+    TITLE_MODEL = os.getenv('TITLE_MODEL', 'claude-haiku-5-5')
+    # low | medium | high | xhigh | max - how much the model thinks before answering
+    RANKING_EFFORT = os.getenv('RANKING_EFFORT', 'medium')
+    SUMMARY_EFFORT = os.getenv('SUMMARY_EFFORT', 'low')
+    TITLE_EFFORT = os.getenv('TITLE_EFFORT', 'low')
+    # Credit you have loaded, in USD. Enables "remaining budget" in the admin message.
+    LLM_BUDGET_USD = float(os.environ['LLM_BUDGET_USD']) if os.getenv('LLM_BUDGET_USD') else None
+    LLM_USAGE_FILE = os.getenv('LLM_USAGE_FILE', 'llm_usage.json')
     
     # Telegram
     TELEGRAM_BOT_TOKEN = os.getenv('TELEGRAM_BOT_TOKEN')
@@ -51,7 +60,7 @@ class Config:
     def validate(cls):
         """Validate required configuration"""
         required = [
-            ('OPENAI_API_KEY', cls.OPENAI_API_KEY),
+            ('ANTHROPIC_API_KEY', cls.ANTHROPIC_API_KEY),
             ('TELEGRAM_BOT_TOKEN', cls.TELEGRAM_BOT_TOKEN),
             ('TELEGRAM_CHANNEL_ID', cls.TELEGRAM_CHANNEL_ID),
         ]

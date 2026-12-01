@@ -11,6 +11,7 @@ from src.ranker import NewsRanker
 from src.summarizer import NewsSummarizer
 from src.telegram_bot import TelegramPublisher
 from src.storage import Storage
+from src.llm import UsageTracker
 
 logger = logging.getLogger(__name__)
 
@@ -53,6 +54,8 @@ class CommandListener:
         )
         
         try:
+            spend_before = UsageTracker.total()
+            
             # Calculate time 12 hours ago
             tz = pytz.timezone(Config.TIMEZONE)
             now = datetime.now(tz)
@@ -133,7 +136,10 @@ class CommandListener:
                 system_prompt, user_template, max_tokens = PromptLoader.get_summarization_prompts()
                 
                 debug_msg = f"🔍 *Debug: Prompts Being Used*\n\n"
-                debug_msg += f"*OpenAI Model:* `{Config.OPENAI_MODEL}`\n"
+                debug_msg += (
+                    f"*Models:* Ranking `{Config.RANKING_MODEL}`, "
+                    f"Summary `{Config.SUMMARY_MODEL}`, Title `{Config.TITLE_MODEL}`\n"
+                )
                 debug_msg += f"*System Prompt:*\n`{system_prompt}`\n\n"
                 debug_msg += f"*User Template:*\n```\n{user_template[:500]}...```\n\n"
                 debug_msg += f"*Max Tokens:* {max_tokens}\n"
@@ -163,7 +169,8 @@ class CommandListener:
                 # unposted leftovers and go out a second time.
                 Storage.mark_posted(top_articles)
                 await update.message.reply_text(
-                    "✅ Nachrichten-Digest erfolgreich gesendet!"
+                    "✅ Nachrichten-Digest erfolgreich gesendet!\n"
+                    + TelegramPublisher.format_budget_line(UsageTracker.total() - spend_before)
                 )
             else:
                 logger.error("Failed to send manual digest to channel")

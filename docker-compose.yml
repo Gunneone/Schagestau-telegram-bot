@@ -15,6 +15,7 @@ services:
       - LAST_FETCH_FILE=/app/data/last_fetch.json
       - ARTICLE_POOL_FILE=/app/data/article_pool.json
       - LOG_FILE=/app/data/bot.log
+      - LLM_USAGE_FILE=/app/data/llm_usage.json
     networks:
       - schagestau-network
     logging:

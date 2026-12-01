@@ -15,6 +15,7 @@ from src.ranker import NewsRanker
 from src.summarizer import NewsSummarizer
 from src.telegram_bot import TelegramPublisher
 from src.command_handler import CommandListener
+from src.llm import UsageTracker
 
 logger = None
 
@@ -32,6 +33,8 @@ def run_digest_cycle(force=False, dry_run=False, triggered_by_cron=False):
     logger.info("Starting scheduled news fetch")
     
     try:
+        spend_before = UsageTracker.total()
+        
         # Get last fetch time
         last_fetch = None if force else Storage.get_last_fetch_time()
         
@@ -112,7 +115,8 @@ def run_digest_cycle(force=False, dry_run=False, triggered_by_cron=False):
                 if triggered_by_cron:
                     logger.info("Sending article overview to admin...")
                     overview_success = publisher.send_admin_overview(
-                        articles, top_articles, current_time, ranker.last_topic_map
+                        articles, top_articles, current_time, ranker.last_topic_map,
+                        run_cost=UsageTracker.total() - spend_before
                     )
                     if overview_success:
                         logger.info("Successfully sent overview to admin")
